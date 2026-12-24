@@ -1,0 +1,148 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // Validation helper for PlayerProfile (/users/{userId})
+    function isValidPlayerProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 40 &&
+             data.totalScore is int &&
+             data.totalScore >= 0 &&
+             data.totalScore <= 10000000 &&
+             data.totalStars is int &&
+             data.totalStars >= 0 &&
+             data.totalStars <= 45 &&
+             data.highestUnlockedLevel is int &&
+             data.highestUnlockedLevel >= 1 &&
+             data.highestUnlockedLevel <= 15 &&
+             data.musicEnabled is bool &&
+             data.sfxEnabled is bool &&
+             data.showDpad is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Validation helper for LevelProgress (/users/{userId}/levelProgress/{levelId})
+    function isValidLevelProgress(data) {
+      return data.levelNumber is int &&
+             data.levelNumber >= 1 &&
+             data.levelNumber <= 15 &&
+             data.stars is int &&
+             data.stars >= 1 &&
+             data.stars <= 3 &&
+             data.bestScore is int &&
+             data.bestScore >= 0 &&
+             data.bestScore <= 100000 &&
+             data.bestMoves is int &&
+             data.bestMoves >= 1 &&
+             data.bestMoves <= 9999 &&
+             data.bestTimeMs is int &&
+             data.bestTimeMs >= 100 &&
+             data.bestTimeMs <= 3600000 &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // User profile document: strictly owner-only
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'totalScore', 'totalStars',
+                         'highestUnlockedLevel', 'musicEnabled', 'sfxEnabled',
+                         'showDpad', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'totalScore', 'totalStars',
+                         'highestUnlockedLevel', 'musicEnabled', 'sfxEnabled',
+                         'showDpad', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPlayerProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidPlayerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'musicEnabled', 'sfxEnabled', 'showDpad', 'displayName', 'updatedAt'
+                         ]) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalScore', 'totalStars', 'highestUnlockedLevel', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Per-level progress subcollection: strictly owner-only via inherited userId wildcard
+      match /levelProgress/{levelId} {
+        allow get: if isOwner(userId) && isValidId(levelId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(levelId) &&
+                         incoming().keys().hasAll([
+                           'levelNumber', 'stars', 'bestScore', 'bestMoves',
+                           'bestTimeMs', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'levelNumber', 'stars', 'bestScore', 'bestMoves',
+                           'bestTimeMs', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLevelProgress(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(levelId) &&
+                         isValidLevelProgress(incoming()) &&
+                         incoming().levelNumber == existing().levelNumber &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'stars', 'bestScore', 'bestMoves', 'bestTimeMs',
+                           'completed', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(levelId);
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "TaraDash",
+  "description": "A colorful puzzle-action arcade game for kids and adults with catchy synthesized music and progressively challenging levels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

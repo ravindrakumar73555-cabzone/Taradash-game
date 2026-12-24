@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Cloud-saved player profile, audio preferences, and overall game progression.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name (1-40 chars)."
+        },
+        "totalScore": {
+          "type": "integer",
+          "description": "Sum of best scores across all completed levels."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Sum of best stars earned across all levels."
+        },
+        "highestUnlockedLevel": {
+          "type": "integer",
+          "description": "Highest level number unlocked by the player (1-15)."
+        },
+        "musicEnabled": {
+          "type": "boolean",
+          "description": "Whether synthesized background music is enabled."
+        },
+        "sfxEnabled": {
+          "type": "boolean",
+          "description": "Whether sound effects are enabled."
+        },
+        "showDpad": {
+          "type": "boolean",
+          "description": "Whether on-screen directional pad controls are shown."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created (clients write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated (clients write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "totalScore",
+        "totalStars",
+        "highestUnlockedLevel",
+        "musicEnabled",
+        "sfxEnabled",
+        "showDpad",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LevelProgress": {
+      "title": "LevelProgress",
+      "description": "Best performance achieved by a player on an individual level.",
+      "type": "object",
+      "properties": {
+        "levelNumber": {
+          "type": "integer",
+          "description": "1-based level number (1-15)."
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Best star rating earned (1-3)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest score achieved on this level."
+        },
+        "bestMoves": {
+          "type": "integer",
+          "description": "Fewest moves used to clear this level."
+        },
+        "bestTimeMs": {
+          "type": "integer",
+          "description": "Fastest completion time in milliseconds."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the level has been completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was first created (clients write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was last updated (clients write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "levelNumber",
+        "stars",
+        "bestScore",
+        "bestMoves",
+        "bestTimeMs",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerProfile"
+      },
+      "description": "Private user profile and progression stats scoped strictly to the authenticated owner."
+    },
+    "/users/{userId}/levelProgress/{levelId}": {
+      "schema": {
+        "$ref": "#/entities/LevelProgress"
+      },
+      "description": "Best stars, scores, moves, and times per level scoped strictly to the authenticated owner."
+    }
+  }
+}
