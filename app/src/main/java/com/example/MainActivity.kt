@@ -62,6 +62,9 @@ import com.example.audio.SfxType
 import com.example.audio.SoundEngine
 import com.example.auth.performSignOut
 import com.example.data.GameProgressRepository
+import com.example.data.LevelProgress
+import com.example.data.LocalProgressStore
+import com.example.data.PlayerProfile
 import com.example.ui.GameViewModel
 import com.example.ui.UiState
 import com.example.ui.screens.AuthScreen
@@ -121,31 +124,82 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot(soundEngine: SoundEngine) {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var offlineMode by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            if (auth.currentUser != null) offlineMode = false
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
-        LaunchedEffect(Unit) {
-            soundEngine.setTrack(MusicTrack.MENU)
-            soundEngine.startMusic()
+    when {
+        user != null -> {
+            key(user.uid) {
+                SparkQuestShell(
+                    currentUserId = user.uid,
+                    defaultDisplayName = user.displayName ?: "TaraHero",
+                    soundEngine = soundEngine
+                )
+            }
         }
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        key(user.uid) {
-            SparkQuestShell(
-                currentUserId = user.uid,
-                defaultDisplayName = user.displayName ?: "SparkHero",
-                soundEngine = soundEngine
+        offlineMode -> {
+            OfflineTaraDashShell(
+                soundEngine = soundEngine,
+                onExitOffline = { offlineMode = false }
+            )
+        }
+        else -> {
+            LaunchedEffect(Unit) {
+                soundEngine.setTrack(MusicTrack.MENU)
+                soundEngine.startMusic()
+            }
+            AuthScreen(
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                onPlayOffline = {
+                    soundEngine.playSfx(SfxType.POP)
+                    offlineMode = true
+                }
             )
         }
     }
+}
+
+@Composable
+private fun OfflineTaraDashShell(
+    soundEngine: SoundEngine,
+    onExitOffline: () -> Unit
+) {
+    val context = LocalContext.current
+    val store = remember(context) { LocalProgressStore(context) }
+    var profile by remember { mutableStateOf(store.loadProfile()) }
+    var levelProgress by remember { mutableStateOf(store.loadAllLevelProgress()) }
+
+    TaraDashScaffold(
+        profile = profile,
+        levelProgress = levelProgress,
+        isLoading = false,
+        transientError = null,
+        onClearError = {},
+        soundEngine = soundEngine,
+        onUpdatePreferences = { m, s, d ->
+            store.savePreferences(m, s, d)
+            profile = store.loadProfile()
+        },
+        onUpdateName = { newName ->
+            store.saveDisplayName(newName)
+            profile = store.loadProfile()
+        },
+        onRecordLevelWin = { num, stars, score, moves, elapsedMs ->
+            store.recordLevelWin(num, stars, score, moves, elapsedMs)
+            levelProgress = store.loadAllLevelProgress()
+            profile = store.loadProfile()
+        },
+        onSignOut = onExitOffline
+    )
 }
 
 @Composable
@@ -179,6 +233,37 @@ private fun SparkQuestShell(
 
     val profile = (profileUiState as? UiState.Success)?.data
     val levelProgress = (levelsUiState as? UiState.Success)?.data.orEmpty()
+    val isLoading = profileUiState is UiState.Loading && levelsUiState is UiState.Loading
+
+    TaraDashScaffold(
+        profile = profile,
+        levelProgress = levelProgress,
+        isLoading = isLoading,
+        transientError = transientError,
+        onClearError = { vm.clearError() },
+        soundEngine = soundEngine,
+        onUpdatePreferences = { m, s, d -> vm.updatePreferences(m, s, d) },
+        onUpdateName = { newName -> vm.updateDisplayName(newName) },
+        onRecordLevelWin = { num, stars, score, moves, elapsedMs ->
+            vm.recordLevelWin(num, stars, score, moves, elapsedMs)
+        },
+        onSignOut = { performSignOut(credentialManager, scope) }
+    )
+}
+
+@Composable
+private fun TaraDashScaffold(
+    profile: PlayerProfile?,
+    levelProgress: Map<Int, LevelProgress>,
+    isLoading: Boolean,
+    transientError: String?,
+    onClearError: () -> Unit,
+    soundEngine: SoundEngine,
+    onUpdatePreferences: (music: Boolean, sfx: Boolean, dpad: Boolean) -> Unit,
+    onUpdateName: (String) -> Unit,
+    onRecordLevelWin: (Int, Int, Int, Int, Long) -> Unit,
+    onSignOut: () -> Unit
+) {
     val highestUnlocked = (profile?.highestUnlockedLevel?.toInt() ?: 1).coerceIn(1, 15)
     val musicOn = profile?.musicEnabled ?: true
     val sfxOn = profile?.sfxEnabled ?: true
@@ -192,7 +277,7 @@ private fun SparkQuestShell(
     LaunchedEffect(transientError) {
         transientError?.let { msg ->
             snackbarHostState.showSnackbar(msg)
-            vm.clearError()
+            onClearError()
         }
     }
 
@@ -207,7 +292,7 @@ private fun SparkQuestShell(
         }
     }
 
-    if (profileUiState is UiState.Loading && levelsUiState is UiState.Loading) {
+    if (isLoading) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -322,10 +407,10 @@ private fun SparkQuestShell(
                         navController.navigate(Routes.LEVELS) { launchSingleTop = true }
                     },
                     onToggleMusic = {
-                        vm.updatePreferences(!musicOn, sfxOn, showDpad)
+                        onUpdatePreferences(!musicOn, sfxOn, showDpad)
                     },
                     onToggleSfx = {
-                        vm.updatePreferences(musicOn, !sfxOn, showDpad)
+                        onUpdatePreferences(musicOn, !sfxOn, showDpad)
                     }
                 )
             }
@@ -345,15 +430,9 @@ private fun SparkQuestShell(
                 ProfileScreen(
                     profile = profile,
                     levelProgress = levelProgress,
-                    onUpdatePreferences = { m, s, d ->
-                        vm.updatePreferences(m, s, d)
-                    },
-                    onUpdateName = { newName ->
-                        vm.updateDisplayName(newName)
-                    },
-                    onSignOut = {
-                        performSignOut(credentialManager, scope)
-                    }
+                    onUpdatePreferences = onUpdatePreferences,
+                    onUpdateName = onUpdateName,
+                    onSignOut = onSignOut
                 )
             }
 
@@ -368,11 +447,9 @@ private fun SparkQuestShell(
                     musicEnabled = musicOn,
                     soundEngine = soundEngine,
                     onToggleMusic = {
-                        vm.updatePreferences(!musicOn, sfxOn, showDpad)
+                        onUpdatePreferences(!musicOn, sfxOn, showDpad)
                     },
-                    onLevelWin = { num, stars, score, moves, elapsedMs ->
-                        vm.recordLevelWin(num, stars, score, moves, elapsedMs)
-                    },
+                    onLevelWin = onRecordLevelWin,
                     onNextLevel = { nextNum ->
                         navController.navigate(Routes.game(nextNum)) {
                             popUpTo(Routes.GAME) { inclusive = true }

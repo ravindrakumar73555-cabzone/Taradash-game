@@ -2,6 +2,8 @@
     <string name="app_name">TaraDash</string>
     <string name="tagline">Dash, Solve &amp; Sparkle Through 3 Worlds!</string>
     <string name="sign_in_google">Sign in with Google</string>
+    <string name="play_offline">Play Offline</string>
+    <string name="offline_mode_note">Cloud save uses Google Sign-In, or play all 15 levels offline right now!</string>
     <string name="sign_in_subtitle">Save your stars, scores &amp; unlocked worlds safely in the cloud.</string>
     <string name="signing_in">Connecting…</string>
     <string name="sign_out">Sign Out</string>

@@ -36,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,22 +71,34 @@ import com.example.ui.theme.StarlightIndigo
 import com.example.ui.theme.SunGold
 
 @Composable
-fun AuthScreen(onAuthSuccess: () -> Unit) {
+fun AuthScreen(
+    onAuthSuccess: () -> Unit,
+    onPlayOffline: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val isOfflineStub = remember(context) {
+        try {
+            context.getString(R.string.default_web_client_id).startsWith("offline-build-placeholder")
+        } catch (_: Exception) {
+            true
+        }
+    }
 
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope
-        )
+    LaunchedEffect(isOfflineStub) {
+        if (!isOfflineStub) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = onAuthSuccess,
+                onUnauthenticated = {},
+                scope = scope
+            )
+        }
     }
 
     val floatAnim by rememberInfiniteTransition(label = "float").animateFloat(
@@ -208,6 +221,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 
                     Button(
                         onClick = {
+                            if (isOfflineStub) {
+                                errorMessage = "Cloud Sign-In is not configured in this standalone build — tap Play Offline below to start!"
+                                return@Button
+                            }
                             errorMessage = null
                             isLoading = true
                             onGoogleSignInClicked(
@@ -255,6 +272,23 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 style = MaterialTheme.typography.titleLarge
                             )
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = onPlayOffline,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("play_offline_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.play_offline),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AquaMint
+                        )
                     }
                 }
             }
